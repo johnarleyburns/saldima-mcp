@@ -1,0 +1,33 @@
+Saldima MCP
+Copyright (C) 2026 John Arley Burns
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, version 3 only. See LICENSE.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+
+References and credits
+----------------------
+
+Saldima MCP is an independent implementation. It is not a fork of, and
+contains no code copied from, the projects below.
+
+- GnuCash (https://www.gnucash.org) — the file format and accounting model
+  this server reads and writes. GnuCash is licensed under GPL-2.0-or-later.
+  Used as a behavioural reference only; no GnuCash code is linked into or
+  shipped with Saldima MCP.
+- Model Context Protocol (https://modelcontextprotocol.io) — the protocol
+  this server implements, via the `@modelcontextprotocol/server` SDK
+  (Apache-2.0).
+- `johnarleyburns/saldima` — the sibling repository this server depends on
+  for its GnuCash XML engine (`@saldima/gnucash`, `packages/gnucash`),
+  consumed as a source dependency, same owner and license.
+
+The name "GnuCash" is a trademark of the GnuCash project. Saldima MCP uses
+it only to describe compatibility.
+
+Dependencies bundled with Saldima MCP must be MIT, BSD, Apache-2.0, ISC,
+0BSD or CC0; CI enforces this.

@@ -1,0 +1,41 @@
+{
+  "name": "saldima-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP server for Saldima/GnuCash-compatible books -- read and write your local .gnucash file from Claude, opencode, etc.",
+  "license": "AGPL-3.0-only",
+  "packageManager": "pnpm@11.22.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "saldima-mcp": "./dist/server.js"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "check:spdx": "node scripts/check-spdx.mjs",
+    "check:licenses": "node scripts/license-scan.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "@saldima/gnucash": "github:johnarleyburns/saldima#main&path:/packages/gnucash",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.3.4",
+    "@types/node": "^22.10.2",
+    "@vitest/coverage-v8": "^4.0.8",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.8"
+  }
+}
