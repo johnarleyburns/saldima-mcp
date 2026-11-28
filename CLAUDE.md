@@ -18,11 +18,19 @@ real is missing from the engine, add it there first in a `saldima` PR.
 - **Runtime:** plain Node.js (>=22), TypeScript, no bundler for `pnpm start`.
 - **Protocol:** `@modelcontextprotocol/server` (the current v2 TS SDK),
   stdio transport only -- no network listener, no HTTP.
-- **Engine:** `@saldima/gnucash`'s `GncXmlDocument` directly. Books are read
-  fresh from disk on every tool call and (for write tools, unless
-  `dry_run`) written back immediately after -- there is no in-memory
-  session state, so edits made by another process between calls are always
-  picked up rather than clobbered.
+- **Engine:** `@saldima/gnucash`'s `GncXmlDocument` directly. The last
+  parsed copy of each book is cached in memory (`book-cache.ts`), keyed by
+  the file's mtime and size, so repeated tool calls in one session don't
+  re-parse a book that hasn't changed. An edit from another process
+  (desktop GnuCash, another MCP session) always changes at least one of
+  those, so it's never missed -- the cache favours staying correct over
+  staying warm. A `dry_run` write always gets its own fresh, throwaway
+  parse that never touches the cache, since not every write tool skips
+  mutating in dry-run mode (only the final disk write), and a dry run must
+  never be able to leave a stray mutation in a document other calls reuse.
+  A real write's mutation step failing partway through drops the cache
+  entirely rather than risk serving a document that was mutated but never
+  saved.
 - **Validation:** zod schemas per tool, matching the SDK's own convention.
 
 ## Repository layout
