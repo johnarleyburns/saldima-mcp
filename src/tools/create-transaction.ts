@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { z } from "zod";
-import { accountPath } from "../accounts.ts";
+import { accountPathOrGuid } from "../accounts.ts";
 import {
   buildTransaction,
   postBuiltTransaction,
@@ -56,10 +56,8 @@ export const createTransactionTool: ToolDefinition<typeof schema> = {
   inputSchema: schema,
   handler: async (args) =>
     withBookWrite(args.book_id, args.dry_run ?? false, (document) => {
-      const accountPathOf = (accountGuid: string) => {
-        const account = document.account(accountGuid);
-        return account ? accountPath(document, account) : accountGuid;
-      };
+      const accountPathOf = (accountGuid: string) =>
+        accountPathOrGuid(document, accountGuid);
       const built = buildTransaction(
         document,
         {

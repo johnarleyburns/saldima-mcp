@@ -4,16 +4,28 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import type { ToolDefinition } from "./tool-types.ts";
+import { approveScheduledInstanceTool } from "./tools/approve-scheduled-instance.ts";
 import { balanceSheetTool } from "./tools/balance-sheet.ts";
+import { checkDueScheduledTransactionsTool } from "./tools/check-due-scheduled-transactions.ts";
+import { convertMoneyTool } from "./tools/convert-money.ts";
 import { createAccountTool } from "./tools/create-account.ts";
+import { createBudgetTool } from "./tools/create-budget.ts";
+import { createPriceTool } from "./tools/create-price.ts";
+import { createScheduledTransactionTool } from "./tools/create-scheduled-transaction.ts";
 import { createTransactionTool } from "./tools/create-transaction.ts";
 import { findAccountTool } from "./tools/find-account.ts";
 import { getAccountBalanceTool } from "./tools/get-account-balance.ts";
+import { getBudgetTool } from "./tools/get-budget.ts";
 import { incomeStatementTool } from "./tools/income-statement.ts";
 import { listAccountsTool } from "./tools/list-accounts.ts";
 import { listBooksTool } from "./tools/list-books.ts";
+import { listBudgetsTool } from "./tools/list-budgets.ts";
+import { listPricesTool } from "./tools/list-prices.ts";
+import { listScheduledTransactionsTool } from "./tools/list-scheduled-transactions.ts";
 import { reconcileSplitTool } from "./tools/reconcile-split.ts";
 import { searchTransactionsTool } from "./tools/search-transactions.ts";
+import { setBudgetAmountTool } from "./tools/set-budget-amount.ts";
+import { skipScheduledInstanceTool } from "./tools/skip-scheduled-instance.ts";
 import { trialBalanceTool } from "./tools/trial-balance.ts";
 
 export const TOOLS: readonly ToolDefinition[] = [
@@ -28,6 +40,18 @@ export const TOOLS: readonly ToolDefinition[] = [
   createAccountTool,
   createTransactionTool,
   reconcileSplitTool,
+  listScheduledTransactionsTool,
+  createScheduledTransactionTool,
+  checkDueScheduledTransactionsTool,
+  approveScheduledInstanceTool,
+  skipScheduledInstanceTool,
+  listBudgetsTool,
+  createBudgetTool,
+  getBudgetTool,
+  setBudgetAmountTool,
+  listPricesTool,
+  createPriceTool,
+  convertMoneyTool,
 ];
 
 export function createServer(): McpServer {

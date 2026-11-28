@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { z } from "zod";
-import { accountPath } from "../accounts.ts";
+import { accountPathOrGuid } from "../accounts.ts";
 import type { ToolDefinition } from "../tool-types.ts";
 import { searchTransactions } from "../transactions.ts";
 import { withBook } from "../with-book.ts";
@@ -36,10 +36,7 @@ export const searchTransactionsTool: ToolDefinition<typeof schema> = {
     withBook(args.book_id, (document) => ({
       transactions: searchTransactions(
         document,
-        (accountGuid) => {
-          const account = document.account(accountGuid);
-          return account ? accountPath(document, account) : accountGuid;
-        },
+        (accountGuid) => accountPathOrGuid(document, accountGuid),
         {
           ...(args.query !== undefined ? { query: args.query } : {}),
           ...(args.account_id !== undefined ? { accountGuid: args.account_id } : {}),

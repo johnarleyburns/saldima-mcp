@@ -4,16 +4,28 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { readBook } from "../src/book-io.ts";
 import { TOOLS } from "../src/server.ts";
+import { approveScheduledInstanceTool } from "../src/tools/approve-scheduled-instance.ts";
 import { balanceSheetTool } from "../src/tools/balance-sheet.ts";
+import { checkDueScheduledTransactionsTool } from "../src/tools/check-due-scheduled-transactions.ts";
+import { convertMoneyTool } from "../src/tools/convert-money.ts";
 import { createAccountTool } from "../src/tools/create-account.ts";
+import { createBudgetTool } from "../src/tools/create-budget.ts";
+import { createPriceTool } from "../src/tools/create-price.ts";
+import { createScheduledTransactionTool } from "../src/tools/create-scheduled-transaction.ts";
 import { createTransactionTool } from "../src/tools/create-transaction.ts";
 import { findAccountTool } from "../src/tools/find-account.ts";
 import { getAccountBalanceTool } from "../src/tools/get-account-balance.ts";
+import { getBudgetTool } from "../src/tools/get-budget.ts";
 import { incomeStatementTool } from "../src/tools/income-statement.ts";
 import { listAccountsTool } from "../src/tools/list-accounts.ts";
 import { listBooksTool } from "../src/tools/list-books.ts";
+import { listBudgetsTool } from "../src/tools/list-budgets.ts";
+import { listPricesTool } from "../src/tools/list-prices.ts";
+import { listScheduledTransactionsTool } from "../src/tools/list-scheduled-transactions.ts";
 import { reconcileSplitTool } from "../src/tools/reconcile-split.ts";
 import { searchTransactionsTool } from "../src/tools/search-transactions.ts";
+import { setBudgetAmountTool } from "../src/tools/set-budget-amount.ts";
+import { skipScheduledInstanceTool } from "../src/tools/skip-scheduled-instance.ts";
 import { trialBalanceTool } from "../src/tools/trial-balance.ts";
 import { setUpTempBook } from "./helpers.ts";
 
@@ -373,6 +385,309 @@ describe("reconcile_split", () => {
       transaction_id: "nope",
       account_id: "also-nope",
       state: "c",
+    });
+    expect(result.isError).toBe(true);
+  });
+});
+
+describe("list_scheduled_transactions / create_scheduled_transaction", () => {
+  it("creates a scheduled transaction and lists it back", async () => {
+    const { bookId, path } = setUpTempBook();
+    const { document } = readBook(path);
+    const checking = document.accounts().find((a) => a.name === "Checking");
+    const groceries = document.accounts().find((a) => a.name === "Groceries");
+    if (!checking || !groceries) throw new Error("fixture missing accounts");
+
+    const created = json(
+      await createScheduledTransactionTool.handler({
+        book_id: bookId,
+        name: "Weekly groceries",
+        description: "Groceries",
+        start: "2026-03-01",
+        period_type: "week",
+        multiplier: 1,
+        auto_create: true,
+        splits: [
+          { account_id: groceries.guid, amount: "100.00" },
+          { account_id: checking.guid, amount: "-100.00" },
+        ],
+      }),
+    );
+    expect(typeof created.scheduled_transaction_id).toBe("string");
+
+    const listed = json(
+      await listScheduledTransactionsTool.handler({ book_id: bookId }),
+    );
+    expect(listed.scheduled_transactions).toHaveLength(1);
+    expect(listed.scheduled_transactions[0].name).toBe("Weekly groceries");
+    expect(listed.scheduled_transactions[0].template_splits).toHaveLength(2);
+  });
+
+  it("rejects unbalanced template splits", async () => {
+    const { bookId, path } = setUpTempBook();
+    const { document } = readBook(path);
+    const checking = document.accounts().find((a) => a.name === "Checking");
+    const groceries = document.accounts().find((a) => a.name === "Groceries");
+    if (!checking || !groceries) throw new Error("fixture missing accounts");
+
+    const result = await createScheduledTransactionTool.handler({
+      book_id: bookId,
+      name: "Bad",
+      description: "Bad",
+      start: "2026-03-01",
+      period_type: "month",
+      multiplier: 1,
+      splits: [
+        { account_id: groceries.guid, amount: "100.00" },
+        { account_id: checking.guid, amount: "-90.00" },
+      ],
+    });
+    expect(result.isError).toBe(true);
+  });
+
+  it("rejects a mutually-exclusive end spec", async () => {
+    const { bookId, path } = setUpTempBook();
+    const { document } = readBook(path);
+    const checking = document.accounts().find((a) => a.name === "Checking");
+    const groceries = document.accounts().find((a) => a.name === "Groceries");
+    if (!checking || !groceries) throw new Error("fixture missing accounts");
+
+    const result = await createScheduledTransactionTool.handler({
+      book_id: bookId,
+      name: "Bad end",
+      description: "Bad end",
+      start: "2026-03-01",
+      period_type: "month",
+      multiplier: 1,
+      end_occurrences: 3,
+      end_date: "2026-12-01",
+      splits: [
+        { account_id: groceries.guid, amount: "100.00" },
+        { account_id: checking.guid, amount: "-100.00" },
+      ],
+    });
+    expect(result.isError).toBe(true);
+  });
+});
+
+describe("check_due_scheduled_transactions / approve / skip", () => {
+  function createWeeklySchedule(
+    bookId: string,
+    checkingGuid: string,
+    groceriesGuid: string,
+    autoCreate: boolean,
+  ) {
+    return createScheduledTransactionTool.handler({
+      book_id: bookId,
+      name: autoCreate ? "Auto weekly" : "Manual weekly",
+      description: "Groceries",
+      start: "2026-01-01",
+      period_type: "week",
+      multiplier: 1,
+      auto_create: autoCreate,
+      splits: [
+        { account_id: groceriesGuid, amount: "25.00" },
+        { account_id: checkingGuid, amount: "-25.00" },
+      ],
+    });
+  }
+
+  it("auto-posts an auto-create schedule and reports it, leaving a manual one for review", async () => {
+    const { bookId, path } = setUpTempBook();
+    const { document } = readBook(path);
+    const checking = document.accounts().find((a) => a.name === "Checking");
+    const groceries = document.accounts().find((a) => a.name === "Groceries");
+    if (!checking || !groceries) throw new Error("fixture missing accounts");
+
+    await createWeeklySchedule(bookId, checking.guid, groceries.guid, true);
+    await createWeeklySchedule(bookId, checking.guid, groceries.guid, false);
+
+    const result = json(
+      await checkDueScheduledTransactionsTool.handler({
+        book_id: bookId,
+        as_of: "2026-01-01",
+      }),
+    );
+    expect(result.auto_posted).toBe(1);
+    expect(result.needs_review).toHaveLength(1);
+    expect(result.needs_review[0].action).toBe("needsApproval");
+  });
+
+  it("dry_run reports without posting anything", async () => {
+    const { bookId, path } = setUpTempBook();
+    const { document } = readBook(path);
+    const checking = document.accounts().find((a) => a.name === "Checking");
+    const groceries = document.accounts().find((a) => a.name === "Groceries");
+    if (!checking || !groceries) throw new Error("fixture missing accounts");
+    await createWeeklySchedule(bookId, checking.guid, groceries.guid, true);
+
+    const result = json(
+      await checkDueScheduledTransactionsTool.handler({
+        book_id: bookId,
+        as_of: "2026-01-01",
+        dry_run: true,
+      }),
+    );
+    expect(result.auto_posted).toBe(1);
+
+    const { document: after } = readBook(path);
+    expect(after.transactions()).toHaveLength(2); // only the fixture's own two
+  });
+
+  it("approves a needs-approval instance, posting a real transaction", async () => {
+    const { bookId, path } = setUpTempBook();
+    const { document } = readBook(path);
+    const checking = document.accounts().find((a) => a.name === "Checking");
+    const groceries = document.accounts().find((a) => a.name === "Groceries");
+    if (!checking || !groceries) throw new Error("fixture missing accounts");
+    const created = json(
+      await createWeeklySchedule(bookId, checking.guid, groceries.guid, false),
+    );
+
+    const result = json(
+      await approveScheduledInstanceTool.handler({
+        book_id: bookId,
+        scheduled_transaction_id: created.scheduled_transaction_id,
+        date: "2026-01-01",
+      }),
+    );
+    expect(typeof result.transaction_id).toBe("string");
+
+    const { document: after } = readBook(path);
+    expect(after.transactions()).toHaveLength(3);
+  });
+
+  it("skips an instance without posting, advancing past it", async () => {
+    const { bookId, path } = setUpTempBook();
+    const { document } = readBook(path);
+    const checking = document.accounts().find((a) => a.name === "Checking");
+    const groceries = document.accounts().find((a) => a.name === "Groceries");
+    if (!checking || !groceries) throw new Error("fixture missing accounts");
+    const created = json(
+      await createWeeklySchedule(bookId, checking.guid, groceries.guid, false),
+    );
+
+    const result = json(
+      await skipScheduledInstanceTool.handler({
+        book_id: bookId,
+        scheduled_transaction_id: created.scheduled_transaction_id,
+        date: "2026-01-01",
+      }),
+    );
+    expect(result.scheduled_transaction_id).toBe(created.scheduled_transaction_id);
+
+    const { document: after } = readBook(path);
+    expect(after.transactions()).toHaveLength(2); // nothing new posted
+  });
+});
+
+describe("list_budgets / create_budget / get_budget / set_budget_amount", () => {
+  it("creates a budget, sets an amount, and reads it back with the live actual", async () => {
+    const { bookId, path } = setUpTempBook();
+    const { document } = readBook(path);
+    const groceries = document.accounts().find((a) => a.name === "Groceries");
+    if (!groceries) throw new Error("fixture missing accounts");
+
+    const created = json(
+      await createBudgetTool.handler({
+        book_id: bookId,
+        name: "2026 household",
+        start: "2026-01-01",
+        period_type: "month",
+        multiplier: 1,
+        period_count: 3,
+      }),
+    );
+    expect(typeof created.budget_id).toBe("string");
+
+    const listed = json(await listBudgetsTool.handler({ book_id: bookId }));
+    expect(listed.budgets).toHaveLength(1);
+
+    const set = json(
+      await setBudgetAmountTool.handler({
+        book_id: bookId,
+        budget_id: created.budget_id,
+        account_id: groceries.guid,
+        period_index: 0,
+        amount: "100.00",
+      }),
+    );
+    expect(set.amount).toBe("100.00");
+
+    const budget = json(
+      await getBudgetTool.handler({ book_id: bookId, budget_id: created.budget_id }),
+    );
+    expect(budget.periods).toHaveLength(3);
+    const groceriesRow = budget.accounts.find(
+      (a: { account_id: string }) => a.account_id === groceries.guid,
+    );
+    expect(groceriesRow.amounts[0].budgeted).toBe("100.00");
+    // The fixture's own grocery transaction (2026-01-10, $80.00) falls in period 0.
+    expect(groceriesRow.amounts[0].actual).toBe("80.00");
+
+    const cleared = json(
+      await setBudgetAmountTool.handler({
+        book_id: bookId,
+        budget_id: created.budget_id,
+        account_id: groceries.guid,
+        period_index: 0,
+        amount: null,
+      }),
+    );
+    expect(cleared.amount).toBeNull();
+  });
+
+  it("returns an error for an unknown budget_id", async () => {
+    const { bookId } = setUpTempBook();
+    const result = await getBudgetTool.handler({ book_id: bookId, budget_id: "nope" });
+    expect(result.isError).toBe(true);
+  });
+});
+
+describe("list_prices / create_price / convert_money", () => {
+  it("creates a price, lists it, and converts using it", async () => {
+    const { bookId } = setUpTempBook();
+    const created = json(
+      await createPriceTool.handler({
+        book_id: bookId,
+        commodity_space: "CURRENCY",
+        commodity_id: "EUR",
+        currency_space: "ISO4217",
+        currency_id: "USD",
+        time: "2026-01-15",
+        value: "1.08",
+      }),
+    );
+    expect(typeof created.price_id).toBe("string");
+
+    const listed = json(await listPricesTool.handler({ book_id: bookId }));
+    expect(listed.prices).toHaveLength(1);
+    expect(listed.prices[0].value).toBe("1.08");
+
+    const converted = json(
+      await convertMoneyTool.handler({
+        book_id: bookId,
+        amount: "50.00",
+        from_space: "CURRENCY",
+        from_id: "EUR",
+        to_space: "ISO4217",
+        to_id: "USD",
+        as_of: "2026-01-15",
+      }),
+    );
+    expect(converted.amount).toBe("54.00");
+  });
+
+  it("returns an error when no price exists for the pair", async () => {
+    const { bookId } = setUpTempBook();
+    const result = await convertMoneyTool.handler({
+      book_id: bookId,
+      amount: "50.00",
+      from_space: "CURRENCY",
+      from_id: "EUR",
+      to_space: "ISO4217",
+      to_id: "USD",
+      as_of: "2026-01-15",
     });
     expect(result.isError).toBe(true);
   });
