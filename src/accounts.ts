@@ -29,6 +29,15 @@ export function accountPath(document: GncXmlDocument, account: XmlAccount): stri
   return names.join(":");
 }
 
+/** The account's full path, or its bare guid if it no longer exists (never throws). */
+export function accountPathOrGuid(
+  document: GncXmlDocument,
+  accountGuid: string,
+): string {
+  const account = document.account(accountGuid);
+  return account ? accountPath(document, account) : accountGuid;
+}
+
 export function toAccountView(
   document: GncXmlDocument,
   account: XmlAccount,
