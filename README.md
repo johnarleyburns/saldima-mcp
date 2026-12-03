@@ -7,8 +7,10 @@ an MCP client -- Claude Code, Claude Desktop, opencode, etc. -- read and write
 your books directly: categorize a bank statement, answer questions about your
 accounts, help build out a tax summary.
 
-This is a local, stdio-transport server. It never talks to a network; it only
-reads and writes the book files you point it at.
+This is a local, stdio-transport server. Almost every tool only reads and
+writes the book files you point it at -- the one exception is live SimpleFIN
+bank-account linking (see below), which makes outbound HTTPS calls to your
+linked bank's SimpleFIN bridge and nowhere else.
 
 ## Setup
 
@@ -78,6 +80,9 @@ reads and writes the book files you point it at.
 | `list_prices`                       | List the price database (manual exchange rates / security prices).      |
 | `create_price`                      | Add a manual price.                                                     |
 | `convert_money`                     | Convert an amount between commodities using the nearest price.          |
+| `link_simplefin_account`            | Exchange a SimpleFIN setup token for a permanent access URL.            |
+| `list_simplefin_accounts`           | List accounts available under a book's linked SimpleFIN access URL.     |
+| `import_simplefin_transactions`     | Fetch and post a linked account's transactions in a date range.         |
 
 Every tool takes a `book_id` (see `list_books`). Write tools take an optional
 `dry_run` flag.
@@ -138,6 +143,46 @@ usable row/record: one split on `account_id`, the other on
   above). No `CURDEF`/currency-tag parsing -- pass `currency` explicitly if
   the book's default currency isn't right. Not tied into
   `create_statement`/`complete_statement_reconciliation`; it posts directly.
+
+## Linking a live bank account (SimpleFIN)
+
+[SimpleFIN](https://www.simplefin.org) is a read-only, user-authorized bridge
+between your bank and apps like this one. This server never has its own
+SimpleFIN credentials -- you generate a one-time setup token yourself from
+your SimpleFIN bridge (e.g. https://bridge.simplefin.org) or your bank's own
+SimpleFIN server, and hand it to `link_simplefin_account`.
+
+1. `link_simplefin_account` exchanges that setup token for a permanent
+   **access URL** (SimpleFIN's own long-lived credential, Basic-Auth-style)
+   and stores it against the book in your registry file. The token only
+   works once -- claiming it again (by you or anyone else) fails, which is
+   SimpleFIN's own signal to treat that access as possibly compromised.
+2. `list_simplefin_accounts` shows the accounts available under that access
+   URL, with balances, so you can find the `simplefin_account_id` to import
+   from.
+3. `import_simplefin_transactions` fetches one account's transactions for a
+   date range and posts each non-pending, not-already-imported one as a
+   two-split transaction -- one side is the `account_id` you give it (your
+   GnuCash account for that bank account), the other is a `counter_account_id`
+   you also give it (e.g. an "Uncategorized" or "Imbalance" placeholder,
+   since this tool never guesses a category per transaction); recategorize
+   afterward the same way you would any other transaction. Re-running the
+   same range later never double-imports: every posted transaction is tagged
+   with its SimpleFIN transaction id, so a later sync skips it by that
+   stable id rather than guessing from amount and date.
+
+**Security note:** an access URL is a real, permanent bank credential. This
+server stores it in the same plain, unencrypted `books.json` registry file as
+everything else -- consistent with how this local, single-user, stdio server
+already treats every other setting (there's no secret storage layer here at
+all), but worth knowing plainly: unlike `saldima-ios`, which keeps the same
+kind of access URL in the OS Keychain, a copy of this file is enough to read
+your bank's data until you revoke it. Treat `books.json` the way you'd treat
+any file with a password in it, and revoke a setup token's access directly
+with your SimpleFIN provider if a book's `books.json` is ever exposed.
+Nothing about an access URL or its embedded credentials is ever written to
+this server's own logs or included in any tool's output, including error
+messages.
 
 ## Scope
 

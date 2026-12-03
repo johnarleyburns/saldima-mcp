@@ -21,13 +21,16 @@ import { getBudgetTool } from "./tools/get-budget.ts";
 import { getStatementTool } from "./tools/get-statement.ts";
 import { importOfxTool } from "./tools/import-ofx.ts";
 import { importQifTool } from "./tools/import-qif.ts";
+import { importSimplefinTransactionsTool } from "./tools/import-simplefin-transactions.ts";
 import { importTransactionTool } from "./tools/import-transaction.ts";
 import { incomeStatementTool } from "./tools/income-statement.ts";
+import { linkSimplefinAccountTool } from "./tools/link-simplefin-account.ts";
 import { listAccountsTool } from "./tools/list-accounts.ts";
 import { listBooksTool } from "./tools/list-books.ts";
 import { listBudgetsTool } from "./tools/list-budgets.ts";
 import { listPricesTool } from "./tools/list-prices.ts";
 import { listScheduledTransactionsTool } from "./tools/list-scheduled-transactions.ts";
+import { listSimplefinAccountsTool } from "./tools/list-simplefin-accounts.ts";
 import { listStatementsTool } from "./tools/list-statements.ts";
 import { reconcileSplitTool } from "./tools/reconcile-split.ts";
 import { searchTransactionsTool } from "./tools/search-transactions.ts";
@@ -66,6 +69,9 @@ export const TOOLS: readonly ToolDefinition[] = [
   listPricesTool,
   createPriceTool,
   convertMoneyTool,
+  linkSimplefinAccountTool,
+  listSimplefinAccountsTool,
+  importSimplefinTransactionsTool,
 ];
 
 export function createServer(): McpServer {
