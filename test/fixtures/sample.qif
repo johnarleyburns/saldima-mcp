@@ -1,0 +1,18 @@
+!Type:Bank
+D01/15/2024
+T-45.67
+PGrocery Mart
+MGroceries
+LFood:Groceries
+N1234
+^
+D01/16/2024
+T1,500.00
+PEmployer
+LSalary
+^
+D01/17/2024
+T-100.00
+PTransfer
+L[Savings]
+^

@@ -63,6 +63,8 @@ reads and writes the book files you point it at.
 | `list_statements`                   | List recorded statements, optionally filtered to one account.           |
 | `get_statement`                     | One recorded statement by id.                                           |
 | `import_transaction`                | Post a transaction (like `create_transaction`) tagged to a statement.   |
+| `import_ofx`                        | Parse a local OFX/QFX file, posting one transaction per usable row.     |
+| `import_qif`                        | Parse a local QIF file, posting one transaction per usable record.      |
 | `complete_statement_reconciliation` | Reconcile every transaction tagged to a statement once balances match.  |
 | `list_scheduled_transactions`       | List recurring/scheduled transactions and their template splits.        |
 | `create_scheduled_transaction`      | Create a recurring transaction (full recurrence rules).                 |
@@ -82,7 +84,7 @@ Every tool takes a `book_id` (see `list_books`). Write tools take an optional
 
 ## Importing and reconciling a statement
 
-This server does no PDF/OCR/parsing of its own -- your MCP client already
+This server does no PDF/OCR extraction of its own -- your MCP client already
 reads the statement you gave it in the chat, so it only needs tools for the
 already-extracted values:
 
@@ -99,6 +101,43 @@ already-extracted values:
 
 `trial_balance`/`balance_sheet`/`income_statement` already cover generating
 financial statements; no separate tool was needed for that.
+
+## Importing an OFX/QIF file
+
+OFX and QIF are structured, well-defined file formats, unlike a PDF/receipt
+statement -- so unlike the workflow above, `import_ofx`/`import_qif` do the
+real parsing themselves (a hand-rolled parser; see "Known limitations"
+below) rather than relying on the MCP client to extract values first. Give
+either tool a local `path`, the `account_id` the statement belongs to, and a
+`default_account_id`, and it posts one balanced two-split transaction per
+usable row/record: one split on `account_id`, the other on
+`default_account_id`.
+
+- **Account matching.** An OFX/QIF file only ever describes one account's
+  side of each transaction. `saldima-ios`'s own importer (`ImportPlan.swift`)
+  resolves the other side per-row from a category-to-account mapping the
+  user builds interactively, with an explicit fallback "default" account for
+  anything unmapped. This server has no interactive UI to build that mapping
+  in, so v1 skips it entirely: `default_account_id` is a required parameter,
+  and every row's counter-split goes there unconditionally. QIF `L`
+  (category) and `S`/`$` (split) lines are read just enough to not be
+  mistaken for a parse error, but their content is never used. Point
+  `default_account_id` at an "Imbalance"/"Uncategorized" account and
+  re-split rows afterward with `create_transaction` if you want per-category
+  accounts.
+- **Duplicate detection.** Ported from `saldima-ios`'s
+  `ImportDuplicates.swift`: a row is flagged as a likely duplicate if
+  `account_id` already has a posted split with the same amount dated within
+  3 days. Likely duplicates are reported in the result (`possible_duplicate:
+  true`) but, unlike the iOS app's per-row include/exclude picker, not
+  posted by default -- pass `include_duplicates: true` to post them anyway.
+- **Unparsable lines.** Any row/record this server can't read (bad date, bad
+  amount, zero amount) is reported in the result's `parse_warnings`, never
+  silently dropped. A file with zero usable rows is rejected outright.
+- **Known limitations (v1).** No automatic category-to-account mapping (see
+  above). No `CURDEF`/currency-tag parsing -- pass `currency` explicitly if
+  the book's default currency isn't right. Not tied into
+  `create_statement`/`complete_statement_reconciliation`; it posts directly.
 
 ## Scope
 
