@@ -13,7 +13,7 @@ importers:
         version: 2.4.0
       '@saldima/gnucash':
         specifier: github:johnarleyburns/saldima#main&path:/packages/gnucash
-        version: https://codeload.github.com/johnarleyburns/saldima/tar.gz/efc52281aa830979514e1ca92949419e526c98cf#path:/packages/gnucash
+        version: https://codeload.github.com/johnarleyburns/saldima/tar.gz/b0ea1fd4cdc34073ad7b66ea7589a381a1048c54#path:/packages/gnucash
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -413,8 +413,8 @@ packages:
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
 
-  '@saldima/gnucash@https://codeload.github.com/johnarleyburns/saldima/tar.gz/efc52281aa830979514e1ca92949419e526c98cf#path:/packages/gnucash':
-    resolution: {gitHosted: true, integrity: sha512-2WcVAGLyazwdGYWFh7mQwg+hoFIXC8pd3dDXjDOL9FKWbLXjfAe+QeKV5qHW9Oij+gwdYHBvW9MDmCjCyZQsOQ==, path: /packages/gnucash, tarball: https://codeload.github.com/johnarleyburns/saldima/tar.gz/efc52281aa830979514e1ca92949419e526c98cf}
+  '@saldima/gnucash@https://codeload.github.com/johnarleyburns/saldima/tar.gz/b0ea1fd4cdc34073ad7b66ea7589a381a1048c54#path:/packages/gnucash':
+    resolution: {gitHosted: true, integrity: sha512-05uWCi9agZb9ApJPRMGfeZXQxU8QAAZXgP7gqkC6f0szqJTesg0WL+5uIhvjckDJSQIdaWW/awrOSNTSjcsO2g==, path: /packages/gnucash, tarball: https://codeload.github.com/johnarleyburns/saldima/tar.gz/b0ea1fd4cdc34073ad7b66ea7589a381a1048c54}
     version: 0.0.0
 
   '@standard-schema/spec@1.1.0':
@@ -1009,7 +1009,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.1': {}
 
-  '@saldima/gnucash@https://codeload.github.com/johnarleyburns/saldima/tar.gz/efc52281aa830979514e1ca92949419e526c98cf#path:/packages/gnucash': {}
+  '@saldima/gnucash@https://codeload.github.com/johnarleyburns/saldima/tar.gz/b0ea1fd4cdc34073ad7b66ea7589a381a1048c54#path:/packages/gnucash': {}
 
   '@standard-schema/spec@1.1.0': {}
 

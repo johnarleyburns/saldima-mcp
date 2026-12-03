@@ -2,6 +2,7 @@
 
 import { newGuid } from "@saldima/gnucash";
 import { z } from "zod";
+import { today } from "../clock.ts";
 import type { ToolDefinition } from "../tool-types.ts";
 import { withBookWrite } from "../with-book.ts";
 
@@ -20,13 +21,6 @@ const schema = {
       "If true, report what would happen without posting anything. Default false.",
     ),
 };
-
-function today(): string {
-  const now = new Date();
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-${String(
-    now.getUTCDate(),
-  ).padStart(2, "0")}`;
-}
 
 export const checkDueScheduledTransactionsTool: ToolDefinition<typeof schema> = {
   name: "check_due_scheduled_transactions",
