@@ -19,6 +19,8 @@ import { findAccountTool } from "./tools/find-account.ts";
 import { getAccountBalanceTool } from "./tools/get-account-balance.ts";
 import { getBudgetTool } from "./tools/get-budget.ts";
 import { getStatementTool } from "./tools/get-statement.ts";
+import { importOfxTool } from "./tools/import-ofx.ts";
+import { importQifTool } from "./tools/import-qif.ts";
 import { importTransactionTool } from "./tools/import-transaction.ts";
 import { incomeStatementTool } from "./tools/income-statement.ts";
 import { listAccountsTool } from "./tools/list-accounts.ts";
@@ -49,6 +51,8 @@ export const TOOLS: readonly ToolDefinition[] = [
   listStatementsTool,
   getStatementTool,
   importTransactionTool,
+  importOfxTool,
+  importQifTool,
   completeStatementReconciliationTool,
   listScheduledTransactionsTool,
   createScheduledTransactionTool,
