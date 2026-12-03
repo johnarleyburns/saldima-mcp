@@ -3,25 +3,31 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { readBook } from "../src/book-io.ts";
+import { today } from "../src/clock.ts";
 import { TOOLS } from "../src/server.ts";
 import { approveScheduledInstanceTool } from "../src/tools/approve-scheduled-instance.ts";
 import { balanceSheetTool } from "../src/tools/balance-sheet.ts";
 import { checkDueScheduledTransactionsTool } from "../src/tools/check-due-scheduled-transactions.ts";
+import { completeStatementReconciliationTool } from "../src/tools/complete-statement-reconciliation.ts";
 import { convertMoneyTool } from "../src/tools/convert-money.ts";
 import { createAccountTool } from "../src/tools/create-account.ts";
 import { createBudgetTool } from "../src/tools/create-budget.ts";
 import { createPriceTool } from "../src/tools/create-price.ts";
 import { createScheduledTransactionTool } from "../src/tools/create-scheduled-transaction.ts";
+import { createStatementTool } from "../src/tools/create-statement.ts";
 import { createTransactionTool } from "../src/tools/create-transaction.ts";
 import { findAccountTool } from "../src/tools/find-account.ts";
 import { getAccountBalanceTool } from "../src/tools/get-account-balance.ts";
 import { getBudgetTool } from "../src/tools/get-budget.ts";
+import { getStatementTool } from "../src/tools/get-statement.ts";
+import { importTransactionTool } from "../src/tools/import-transaction.ts";
 import { incomeStatementTool } from "../src/tools/income-statement.ts";
 import { listAccountsTool } from "../src/tools/list-accounts.ts";
 import { listBooksTool } from "../src/tools/list-books.ts";
 import { listBudgetsTool } from "../src/tools/list-budgets.ts";
 import { listPricesTool } from "../src/tools/list-prices.ts";
 import { listScheduledTransactionsTool } from "../src/tools/list-scheduled-transactions.ts";
+import { listStatementsTool } from "../src/tools/list-statements.ts";
 import { reconcileSplitTool } from "../src/tools/reconcile-split.ts";
 import { searchTransactionsTool } from "../src/tools/search-transactions.ts";
 import { setBudgetAmountTool } from "../src/tools/set-budget-amount.ts";
@@ -688,6 +694,421 @@ describe("list_prices / create_price / convert_money", () => {
       to_space: "ISO4217",
       to_id: "USD",
       as_of: "2026-01-15",
+    });
+    expect(result.isError).toBe(true);
+  });
+});
+
+describe("create_statement / list_statements / get_statement", () => {
+  it("creates a statement, persists it, and reads it back", async () => {
+    const { bookId, path } = setUpTempBook();
+    const { document } = readBook(path);
+    const checking = document.accounts().find((a) => a.name === "Checking");
+    if (!checking) throw new Error("fixture missing Checking");
+
+    const created = json(
+      await createStatementTool.handler({
+        book_id: bookId,
+        account_id: checking.guid,
+        period_start: "2026-01-01",
+        period_end: "2026-01-31",
+        beginning_balance: "0.00",
+        ending_balance: "2420.00",
+      }),
+    );
+    expect(typeof created.statement_id).toBe("string");
+    expect(created.dry_run).toBe(false);
+
+    const { document: after } = readBook(path);
+    expect(after.statements()).toHaveLength(1);
+
+    const listed = json(await listStatementsTool.handler({ book_id: bookId }));
+    expect(listed.statements).toHaveLength(1);
+    expect(listed.statements[0].statement_id).toBe(created.statement_id);
+    expect(listed.statements[0].ending_balance).toBe("2420.00");
+    expect(listed.statements[0].source).toBe("mcp");
+
+    const filtered = json(
+      await listStatementsTool.handler({ book_id: bookId, account_id: checking.guid }),
+    );
+    expect(filtered.statements).toHaveLength(1);
+
+    const got = json(
+      await getStatementTool.handler({
+        book_id: bookId,
+        statement_id: created.statement_id,
+      }),
+    );
+    expect(got.ending_balance).toBe("2420.00");
+    expect(got.reconciled_at).toBeNull();
+  });
+
+  it("accepts a custom source and does not persist when dry_run is true", async () => {
+    const { bookId, path } = setUpTempBook();
+    const { document } = readBook(path);
+    const checking = document.accounts().find((a) => a.name === "Checking");
+    if (!checking) throw new Error("fixture missing Checking");
+
+    const result = json(
+      await createStatementTool.handler({
+        book_id: bookId,
+        account_id: checking.guid,
+        period_start: "2026-01-01",
+        period_end: "2026-01-31",
+        beginning_balance: "0.00",
+        ending_balance: "2420.00",
+        source: "chase-pdf",
+        dry_run: true,
+      }),
+    );
+    expect(result.dry_run).toBe(true);
+
+    const { document: after } = readBook(path);
+    expect(after.statements()).toHaveLength(0);
+  });
+
+  it("errors on an unknown account_id", async () => {
+    const { bookId } = setUpTempBook();
+    const result = await createStatementTool.handler({
+      book_id: bookId,
+      account_id: "nope",
+      period_start: "2026-01-01",
+      period_end: "2026-01-31",
+      beginning_balance: "0.00",
+      ending_balance: "100.00",
+    });
+    expect(result.isError).toBe(true);
+  });
+
+  it("errors on a malformed decimal balance", async () => {
+    const { bookId, path } = setUpTempBook();
+    const { document } = readBook(path);
+    const checking = document.accounts().find((a) => a.name === "Checking");
+    if (!checking) throw new Error("fixture missing Checking");
+
+    const result = await createStatementTool.handler({
+      book_id: bookId,
+      account_id: checking.guid,
+      period_start: "2026-01-01",
+      period_end: "2026-01-31",
+      beginning_balance: "not-a-number",
+      ending_balance: "100.00",
+    });
+    expect(result.isError).toBe(true);
+  });
+
+  it("errors when get_statement is given an unknown statement_id", async () => {
+    const { bookId } = setUpTempBook();
+    const result = await getStatementTool.handler({
+      book_id: bookId,
+      statement_id: "nope",
+    });
+    expect(result.isError).toBe(true);
+  });
+});
+
+describe("import_transaction", () => {
+  it("posts a transaction and tags it with the statement guid", async () => {
+    const { bookId, path } = setUpTempBook();
+    const { document } = readBook(path);
+    const checking = document.accounts().find((a) => a.name === "Checking");
+    const groceries = document.accounts().find((a) => a.name === "Groceries");
+    if (!checking || !groceries) throw new Error("fixture missing accounts");
+
+    const statement = json(
+      await createStatementTool.handler({
+        book_id: bookId,
+        account_id: checking.guid,
+        period_start: "2026-02-01",
+        period_end: "2026-02-28",
+        beginning_balance: "2420.00",
+        ending_balance: "2415.50",
+      }),
+    );
+
+    const result = json(
+      await importTransactionTool.handler({
+        book_id: bookId,
+        statement_id: statement.statement_id,
+        date: "2026-02-05",
+        description: "Coffee",
+        splits: [
+          { account_id: groceries.guid, amount: "4.50" },
+          { account_id: checking.guid, amount: "-4.50" },
+        ],
+      }),
+    );
+    expect(typeof result.transaction_id).toBe("string");
+    expect(result.statement_id).toBe(statement.statement_id);
+
+    const { document: after } = readBook(path);
+    expect(after.transaction(result.transaction_id)?.statementGuid).toBe(
+      statement.statement_id,
+    );
+  });
+
+  it("previews without posting or tagging anything when dry_run is true", async () => {
+    const { bookId, path } = setUpTempBook();
+    const { document } = readBook(path);
+    const checking = document.accounts().find((a) => a.name === "Checking");
+    const groceries = document.accounts().find((a) => a.name === "Groceries");
+    if (!checking || !groceries) throw new Error("fixture missing accounts");
+
+    const statement = json(
+      await createStatementTool.handler({
+        book_id: bookId,
+        account_id: checking.guid,
+        period_start: "2026-02-01",
+        period_end: "2026-02-28",
+        beginning_balance: "2420.00",
+        ending_balance: "2415.50",
+      }),
+    );
+
+    const result = json(
+      await importTransactionTool.handler({
+        book_id: bookId,
+        statement_id: statement.statement_id,
+        date: "2026-02-05",
+        description: "Coffee",
+        splits: [
+          { account_id: groceries.guid, amount: "4.50" },
+          { account_id: checking.guid, amount: "-4.50" },
+        ],
+        dry_run: true,
+      }),
+    );
+    expect(result.preview.balanced).toBe(true);
+
+    const { document: after } = readBook(path);
+    expect(after.transactions()).toHaveLength(2); // only the fixture's own two
+  });
+
+  it("errors on an unknown statement_id, touching nothing", async () => {
+    const { bookId, path } = setUpTempBook();
+    const { document } = readBook(path);
+    const checking = document.accounts().find((a) => a.name === "Checking");
+    const groceries = document.accounts().find((a) => a.name === "Groceries");
+    if (!checking || !groceries) throw new Error("fixture missing accounts");
+
+    const result = await importTransactionTool.handler({
+      book_id: bookId,
+      statement_id: "nope",
+      date: "2026-02-05",
+      description: "Coffee",
+      splits: [
+        { account_id: groceries.guid, amount: "4.50" },
+        { account_id: checking.guid, amount: "-4.50" },
+      ],
+    });
+    expect(result.isError).toBe(true);
+
+    const { document: after } = readBook(path);
+    expect(after.transactions()).toHaveLength(2);
+  });
+
+  it("still rejects unbalanced splits (reuses create_transaction's own validation)", async () => {
+    const { bookId, path } = setUpTempBook();
+    const { document } = readBook(path);
+    const checking = document.accounts().find((a) => a.name === "Checking");
+    const groceries = document.accounts().find((a) => a.name === "Groceries");
+    if (!checking || !groceries) throw new Error("fixture missing accounts");
+
+    const statement = json(
+      await createStatementTool.handler({
+        book_id: bookId,
+        account_id: checking.guid,
+        period_start: "2026-02-01",
+        period_end: "2026-02-28",
+        beginning_balance: "2420.00",
+        ending_balance: "2415.50",
+      }),
+    );
+
+    const result = await importTransactionTool.handler({
+      book_id: bookId,
+      statement_id: statement.statement_id,
+      date: "2026-02-05",
+      description: "Coffee",
+      splits: [
+        { account_id: groceries.guid, amount: "4.50" },
+        { account_id: checking.guid, amount: "-4.00" },
+      ],
+    });
+    expect(result.isError).toBe(true);
+  });
+});
+
+describe("complete_statement_reconciliation", () => {
+  it("reconciles every split of every tagged transaction when the balance matches", async () => {
+    const { bookId, path } = setUpTempBook();
+    const { document } = readBook(path);
+    const checking = document.accounts().find((a) => a.name === "Checking");
+    const groceries = document.accounts().find((a) => a.name === "Groceries");
+    if (!checking || !groceries) throw new Error("fixture missing accounts");
+
+    const statement = json(
+      await createStatementTool.handler({
+        book_id: bookId,
+        account_id: checking.guid,
+        period_start: "2026-02-01",
+        period_end: "2026-02-28",
+        beginning_balance: "2420.00",
+        ending_balance: "2415.50",
+      }),
+    );
+    const imported = json(
+      await importTransactionTool.handler({
+        book_id: bookId,
+        statement_id: statement.statement_id,
+        date: "2026-02-05",
+        description: "Coffee",
+        splits: [
+          { account_id: groceries.guid, amount: "4.50" },
+          { account_id: checking.guid, amount: "-4.50" },
+        ],
+      }),
+    );
+
+    const result = json(
+      await completeStatementReconciliationTool.handler({
+        book_id: bookId,
+        statement_id: statement.statement_id,
+      }),
+    );
+    expect(result.reconciled).toBe(true);
+    expect(result.transactions_reconciled).toBe(1);
+    expect(result.splits_reconciled).toBe(2);
+
+    const { document: after } = readBook(path);
+    const transaction = after.transaction(imported.transaction_id);
+    for (const split of transaction?.splits ?? []) {
+      expect(split.reconcileState).toBe("y");
+      expect(split.reconcileDate).toBe(today());
+    }
+
+    const statementAfter = json(
+      await getStatementTool.handler({
+        book_id: bookId,
+        statement_id: statement.statement_id,
+      }),
+    );
+    expect(statementAfter.reconciled_at).not.toBeNull();
+  });
+
+  it("leaves everything untouched when the balance does not match", async () => {
+    const { bookId, path } = setUpTempBook();
+    const { document } = readBook(path);
+    const checking = document.accounts().find((a) => a.name === "Checking");
+    const groceries = document.accounts().find((a) => a.name === "Groceries");
+    if (!checking || !groceries) throw new Error("fixture missing accounts");
+
+    const statement = json(
+      await createStatementTool.handler({
+        book_id: bookId,
+        account_id: checking.guid,
+        period_start: "2026-03-01",
+        period_end: "2026-03-31",
+        beginning_balance: "2420.00",
+        ending_balance: "9999.99",
+      }),
+    );
+    const imported = json(
+      await importTransactionTool.handler({
+        book_id: bookId,
+        statement_id: statement.statement_id,
+        date: "2026-03-05",
+        description: "Coffee",
+        splits: [
+          { account_id: groceries.guid, amount: "4.50" },
+          { account_id: checking.guid, amount: "-4.50" },
+        ],
+      }),
+    );
+
+    const result = json(
+      await completeStatementReconciliationTool.handler({
+        book_id: bookId,
+        statement_id: statement.statement_id,
+      }),
+    );
+    expect(result.reconciled).toBe(false);
+    expect(result.difference).not.toBe("0.00");
+
+    const { document: after } = readBook(path);
+    const transaction = after.transaction(imported.transaction_id);
+    for (const split of transaction?.splits ?? []) {
+      expect(split.reconcileState).toBe("n");
+    }
+
+    const statementAfter = json(
+      await getStatementTool.handler({
+        book_id: bookId,
+        statement_id: statement.statement_id,
+      }),
+    );
+    expect(statementAfter.reconciled_at).toBeNull();
+  });
+
+  it("does not persist reconciliation when dry_run is true", async () => {
+    const { bookId, path } = setUpTempBook();
+    const { document } = readBook(path);
+    const checking = document.accounts().find((a) => a.name === "Checking");
+    const groceries = document.accounts().find((a) => a.name === "Groceries");
+    if (!checking || !groceries) throw new Error("fixture missing accounts");
+
+    const statement = json(
+      await createStatementTool.handler({
+        book_id: bookId,
+        account_id: checking.guid,
+        period_start: "2026-02-01",
+        period_end: "2026-02-28",
+        beginning_balance: "2420.00",
+        ending_balance: "2415.50",
+      }),
+    );
+    const imported = json(
+      await importTransactionTool.handler({
+        book_id: bookId,
+        statement_id: statement.statement_id,
+        date: "2026-02-05",
+        description: "Coffee",
+        splits: [
+          { account_id: groceries.guid, amount: "4.50" },
+          { account_id: checking.guid, amount: "-4.50" },
+        ],
+      }),
+    );
+
+    const result = json(
+      await completeStatementReconciliationTool.handler({
+        book_id: bookId,
+        statement_id: statement.statement_id,
+        dry_run: true,
+      }),
+    );
+    expect(result.reconciled).toBe(true);
+    expect(result.dry_run).toBe(true);
+
+    const { document: after } = readBook(path);
+    const transaction = after.transaction(imported.transaction_id);
+    for (const split of transaction?.splits ?? []) {
+      expect(split.reconcileState).toBe("n");
+    }
+    const statementAfter = json(
+      await getStatementTool.handler({
+        book_id: bookId,
+        statement_id: statement.statement_id,
+      }),
+    );
+    expect(statementAfter.reconciled_at).toBeNull();
+  });
+
+  it("errors on an unknown statement_id", async () => {
+    const { bookId } = setUpTempBook();
+    const result = await completeStatementReconciliationTool.handler({
+      book_id: bookId,
+      statement_id: "nope",
     });
     expect(result.isError).toBe(true);
   });

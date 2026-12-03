@@ -46,34 +46,59 @@ reads and writes the book files you point it at.
 
 ## Tools
 
-| Tool                               | Purpose                                                                 |
-| ---------------------------------- | ----------------------------------------------------------------------- |
-| `list_books`                       | List configured books and basic stats.                                  |
-| `list_accounts`                    | List a book's accounts with full paths.                                 |
-| `find_account`                     | Fuzzy-find an account by name/path/code substring.                      |
-| `search_transactions`              | Search transactions by text, account or date range.                     |
-| `get_account_balance`              | One account's cumulative balance, optionally as of a date.              |
-| `trial_balance`                    | Trial balance report.                                                   |
-| `balance_sheet`                    | Balance sheet as of a date.                                             |
-| `income_statement`                 | Revenue/expenses over a date range.                                     |
-| `create_account`                   | Add a new account to the chart of accounts.                             |
-| `create_transaction`               | Post a transaction (splits must balance to zero).                       |
-| `reconcile_split`                  | Set a split's reconcile state.                                          |
-| `list_scheduled_transactions`      | List recurring/scheduled transactions and their template splits.        |
-| `create_scheduled_transaction`     | Create a recurring transaction (full recurrence rules).                 |
-| `check_due_scheduled_transactions` | "Check on open": auto-posts due instances, returns the rest for review. |
-| `approve_scheduled_instance`       | Post a due instance that needed manual approval.                        |
-| `skip_scheduled_instance`          | Skip a due instance without posting (permanent -- no postpone).         |
-| `list_budgets`                     | List budgets.                                                           |
-| `create_budget`                    | Create a budget (a recurrence plus a number of periods).                |
-| `get_budget`                       | A budget's periods, per-account budgeted amounts and live actuals.      |
-| `set_budget_amount`                | Set or clear one account's budgeted amount for one period.              |
-| `list_prices`                      | List the price database (manual exchange rates / security prices).      |
-| `create_price`                     | Add a manual price.                                                     |
-| `convert_money`                    | Convert an amount between commodities using the nearest price.          |
+| Tool                                | Purpose                                                                 |
+| ----------------------------------- | ----------------------------------------------------------------------- |
+| `list_books`                        | List configured books and basic stats.                                  |
+| `list_accounts`                     | List a book's accounts with full paths.                                 |
+| `find_account`                      | Fuzzy-find an account by name/path/code substring.                      |
+| `search_transactions`               | Search transactions by text, account or date range.                     |
+| `get_account_balance`               | One account's cumulative balance, optionally as of a date.              |
+| `trial_balance`                     | Trial balance report.                                                   |
+| `balance_sheet`                     | Balance sheet as of a date.                                             |
+| `income_statement`                  | Revenue/expenses over a date range.                                     |
+| `create_account`                    | Add a new account to the chart of accounts.                             |
+| `create_transaction`                | Post a transaction (splits must balance to zero).                       |
+| `reconcile_split`                   | Set a split's reconcile state.                                          |
+| `create_statement`                  | Record a statement's period and beginning/ending balance on an account. |
+| `list_statements`                   | List recorded statements, optionally filtered to one account.           |
+| `get_statement`                     | One recorded statement by id.                                           |
+| `import_transaction`                | Post a transaction (like `create_transaction`) tagged to a statement.   |
+| `complete_statement_reconciliation` | Reconcile every transaction tagged to a statement once balances match.  |
+| `list_scheduled_transactions`       | List recurring/scheduled transactions and their template splits.        |
+| `create_scheduled_transaction`      | Create a recurring transaction (full recurrence rules).                 |
+| `check_due_scheduled_transactions`  | "Check on open": auto-posts due instances, returns the rest for review. |
+| `approve_scheduled_instance`        | Post a due instance that needed manual approval.                        |
+| `skip_scheduled_instance`           | Skip a due instance without posting (permanent -- no postpone).         |
+| `list_budgets`                      | List budgets.                                                           |
+| `create_budget`                     | Create a budget (a recurrence plus a number of periods).                |
+| `get_budget`                        | A budget's periods, per-account budgeted amounts and live actuals.      |
+| `set_budget_amount`                 | Set or clear one account's budgeted amount for one period.              |
+| `list_prices`                       | List the price database (manual exchange rates / security prices).      |
+| `create_price`                      | Add a manual price.                                                     |
+| `convert_money`                     | Convert an amount between commodities using the nearest price.          |
 
 Every tool takes a `book_id` (see `list_books`). Write tools take an optional
 `dry_run` flag.
+
+## Importing and reconciling a statement
+
+This server does no PDF/OCR/parsing of its own -- your MCP client already
+reads the statement you gave it in the chat, so it only needs tools for the
+already-extracted values:
+
+1. `create_statement` records the statement's period and beginning/ending
+   balance against an account.
+2. `import_transaction` posts each line of the statement (same validation as
+   `create_transaction`) and tags it under that statement.
+3. `complete_statement_reconciliation` checks the account's live balance as
+   of the statement's `period_end` against its recorded ending balance;
+   if (and only if) they match exactly, it marks every split of every
+   transaction imported under that statement reconciled and marks the
+   statement itself done. A mismatch returns the difference and changes
+   nothing -- never a partial reconciliation.
+
+`trial_balance`/`balance_sheet`/`income_statement` already cover generating
+financial statements; no separate tool was needed for that.
 
 ## Scope
 
