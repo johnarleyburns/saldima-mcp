@@ -15,7 +15,8 @@ linked bank's SimpleFIN bridge and nowhere else.
 ## Setup
 
 1. Create a book registry, by default at `~/.config/saldima-mcp/books.json`
-   (override with the `SALDIMA_MCP_BOOKS` environment variable):
+   (override with the `SALDIMA_MCP_BOOKS` environment variable), pointing
+   at an existing `.gnucash` file you already have:
 
    ```json
    {
@@ -24,6 +25,10 @@ linked bank's SimpleFIN bridge and nowhere else.
      ]
    }
    ```
+
+   Starting from scratch instead? Skip this step and just ask your
+   assistant to create a book (see below) -- `create_book` will set up
+   this file for you.
 
 2. Point your MCP client at this server over stdio, e.g. in Claude Code's
    `~/.claude.json` (or an equivalent opencode/Claude Desktop config):
@@ -51,6 +56,7 @@ linked bank's SimpleFIN bridge and nowhere else.
 | Tool                                | Purpose                                                                 |
 | ----------------------------------- | ----------------------------------------------------------------------- |
 | `list_books`                        | List configured books and basic stats.                                  |
+| `create_book`                       | Create a new, empty book and register it (see below).                   |
 | `list_accounts`                     | List a book's accounts with full paths.                                 |
 | `find_account`                      | Fuzzy-find an account by name/path/code substring.                      |
 | `search_transactions`               | Search transactions by text, account or date range.                     |
@@ -183,6 +189,29 @@ with your SimpleFIN provider if a book's `books.json` is ever exposed.
 Nothing about an access URL or its embedded credentials is ever written to
 this server's own logs or included in any tool's output, including error
 messages.
+
+## Creating a new book
+
+`create_book` creates a brand-new, empty GnuCash file (just the structural
+root account -- no chart of accounts, no transactions) and registers it in
+`books.json` so its returned `book_id` is immediately usable with every
+other tool:
+
+1. It derives a filesystem/registry-safe id from the name you give it
+   (lowercased, non-alphanumeric runs collapsed to `-`), writes the new
+   `.gnucash` file next to your `books.json`, and appends a
+   `{ id, path, label }` entry -- every existing entry is left untouched.
+   A name whose id already exists errors clearly rather than silently
+   overwriting that book's file.
+2. `currency` is optional and defaults to `USD`; pass any ISO 4217 code.
+3. `dry_run: true` previews the `book_id`/`path` it would create without
+   writing anything.
+
+**There is deliberately no `delete_book` tool.** Given what deleting a
+book's financial records actually costs someone if it goes wrong, book
+deletion is never exposed over MCP, on this server or the hosted web app's
+own MCP tools -- if you want a book gone, delete its `.gnucash` file and
+its `books.json` entry yourself.
 
 ## Scope
 

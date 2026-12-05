@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { readBook } from "../src/book-io.ts";
 import { today } from "../src/clock.ts";
@@ -11,6 +11,7 @@ import { checkDueScheduledTransactionsTool } from "../src/tools/check-due-schedu
 import { completeStatementReconciliationTool } from "../src/tools/complete-statement-reconciliation.ts";
 import { convertMoneyTool } from "../src/tools/convert-money.ts";
 import { createAccountTool } from "../src/tools/create-account.ts";
+import { createBookTool } from "../src/tools/create-book.ts";
 import { createBudgetTool } from "../src/tools/create-budget.ts";
 import { createPriceTool } from "../src/tools/create-price.ts";
 import { createScheduledTransactionTool } from "../src/tools/create-scheduled-transaction.ts";
@@ -38,6 +39,11 @@ import { setUpTempBook } from "./helpers.ts";
 // biome-ignore lint/suspicious/noExplicitAny: test helper unpacking a tool's dynamically-shaped JSON result
 function json(result: any): any {
   return JSON.parse(result.content[0]?.text ?? "null");
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: test helper unpacking an error tool-result's plain-text content
+function errorText(result: any): string {
+  return result.content[0]?.text ?? "";
 }
 
 afterEach(() => {
@@ -82,6 +88,128 @@ describe("list_books", () => {
     process.env.SALDIMA_MCP_BOOKS = `${dir}/does-not-exist.json`;
     const result = await listBooksTool.handler({});
     expect(result.isError).toBe(true);
+  });
+});
+
+describe("create_book", () => {
+  it("creates a real, re-openable book file and registers it for list_books", async () => {
+    const { configDir } = setUpTempBook();
+    const result = json(
+      await createBookTool.handler({ name: "ArleyXu Financial Services LLC" }),
+    );
+    expect(result.dry_run).toBe(false);
+    expect(result.book_id).toBe("arleyxu-financial-services-llc");
+    expect(result.label).toBe("ArleyXu Financial Services LLC");
+    expect(result.currency).toBe("USD");
+    expect(result.path).toBe(`${configDir}/arleyxu-financial-services-llc.gnucash`);
+
+    // The file on disk is a real, parseable, empty book.
+    const { document } = readBook(result.path);
+    expect(document.accounts().filter((a) => a.type !== "ROOT")).toHaveLength(0);
+    expect(document.transactions()).toHaveLength(0);
+
+    // list_books now reports both the original fixture book and this one.
+    const books = json(await listBooksTool.handler({})).books;
+    expect(books.map((b: { book_id: string }) => b.book_id).sort()).toEqual([
+      "arleyxu-financial-services-llc",
+      "test-book",
+    ]);
+    const created = books.find(
+      (b: { book_id: string }) => b.book_id === "arleyxu-financial-services-llc",
+    );
+    expect(created).toMatchObject({
+      label: "ArleyXu Financial Services LLC",
+      accounts: 0,
+      transactions: 0,
+    });
+  });
+
+  it("defaults to USD and accepts an explicit currency", async () => {
+    setUpTempBook();
+    const eur = json(
+      await createBookTool.handler({ name: "Euro Co", currency: "eur" }),
+    );
+    expect(eur.currency).toBe("EUR");
+  });
+
+  it("errors clearly on a slug collision instead of overwriting the existing book", async () => {
+    const { configDir } = setUpTempBook();
+    const first = json(await createBookTool.handler({ name: "Acme Ltd" }));
+    expect(first.dry_run).toBe(false);
+
+    const second = await createBookTool.handler({ name: "Acme Ltd" });
+    expect(second.isError).toBe(true);
+    expect(errorText(second)).toContain("already exists");
+
+    // The original file is untouched and still the only one registered under that id.
+    const books = json(await listBooksTool.handler({})).books;
+    expect(
+      books.filter((b: { book_id: string }) => b.book_id === "acme-ltd"),
+    ).toHaveLength(1);
+    expect(existsSync(`${configDir}/acme-ltd.gnucash`)).toBe(true);
+  });
+
+  it("errors clearly on a name with no usable id characters", async () => {
+    setUpTempBook();
+    const result = await createBookTool.handler({ name: "!!!" });
+    expect(result.isError).toBe(true);
+    expect(errorText(result)).toContain("no characters usable");
+  });
+
+  it("errors clearly on an invalid currency code", async () => {
+    setUpTempBook();
+    const result = await createBookTool.handler({
+      name: "Bad Currency Co",
+      currency: "US",
+    });
+    expect(result.isError).toBe(true);
+    expect(errorText(result)).toContain("3-letter ISO 4217 code");
+  });
+
+  it("errors clearly on an unregistered file already sitting at the target path", async () => {
+    const { configDir } = setUpTempBook();
+    writeFileSync(`${configDir}/orphan-co.gnucash`, "not a real book, just in the way");
+    const result = await createBookTool.handler({ name: "Orphan Co" });
+    expect(result.isError).toBe(true);
+    expect(errorText(result)).toContain("refusing to overwrite");
+    expect(json(await listBooksTool.handler({})).books).toHaveLength(1);
+  });
+
+  it("dry_run previews the id/path and writes nothing", async () => {
+    const { configDir } = setUpTempBook();
+    const result = json(
+      await createBookTool.handler({ name: "Should Not Exist", dry_run: true }),
+    );
+    expect(result).toEqual({
+      dry_run: true,
+      book_id: "should-not-exist",
+      label: "Should Not Exist",
+      currency: "USD",
+      path: `${configDir}/should-not-exist.gnucash`,
+    });
+    expect(existsSync(result.path)).toBe(false);
+
+    const books = json(await listBooksTool.handler({})).books;
+    expect(books).toHaveLength(1);
+    expect(books[0].book_id).toBe("test-book");
+  });
+
+  it("the new book is immediately usable by another tool via its returned book_id", async () => {
+    setUpTempBook();
+    const created = json(await createBookTool.handler({ name: "New Co" }));
+
+    const account = json(
+      await createAccountTool.handler({
+        book_id: created.book_id,
+        name: "Checking",
+        type: "BANK",
+      }),
+    );
+    expect(account.dry_run).toBe(false);
+    expect(account.path).toBe("Checking");
+
+    const { document } = readBook(created.path);
+    expect(document.accounts().some((a) => a.name === "Checking")).toBe(true);
   });
 });
 

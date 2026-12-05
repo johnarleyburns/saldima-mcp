@@ -10,6 +10,7 @@ import { checkDueScheduledTransactionsTool } from "./tools/check-due-scheduled-t
 import { completeStatementReconciliationTool } from "./tools/complete-statement-reconciliation.ts";
 import { convertMoneyTool } from "./tools/convert-money.ts";
 import { createAccountTool } from "./tools/create-account.ts";
+import { createBookTool } from "./tools/create-book.ts";
 import { createBudgetTool } from "./tools/create-budget.ts";
 import { createPriceTool } from "./tools/create-price.ts";
 import { createScheduledTransactionTool } from "./tools/create-scheduled-transaction.ts";
@@ -40,6 +41,7 @@ import { trialBalanceTool } from "./tools/trial-balance.ts";
 
 export const TOOLS: readonly ToolDefinition[] = [
   listBooksTool,
+  createBookTool,
   listAccountsTool,
   findAccountTool,
   searchTransactionsTool,
