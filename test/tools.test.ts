@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { flattenTemplate, TEMPLATE_IDS, templateById } from "@saldima/gnucash";
 import { afterEach, describe, expect, it } from "vitest";
 import { readBook } from "../src/book-io.ts";
 import { today } from "../src/clock.ts";
@@ -92,7 +93,7 @@ describe("list_books", () => {
 });
 
 describe("create_book", () => {
-  it("creates a real, re-openable book file and registers it for list_books", async () => {
+  it("creates a real, re-openable book file seeded with the default (personal) template, and registers it for list_books", async () => {
     const { configDir } = setUpTempBook();
     const result = json(
       await createBookTool.handler({ name: "ArleyXu Financial Services LLC" }),
@@ -101,11 +102,18 @@ describe("create_book", () => {
     expect(result.book_id).toBe("arleyxu-financial-services-llc");
     expect(result.label).toBe("ArleyXu Financial Services LLC");
     expect(result.currency).toBe("USD");
+    expect(result.template).toBe("personal");
     expect(result.path).toBe(`${configDir}/arleyxu-financial-services-llc.gnucash`);
 
-    // The file on disk is a real, parseable, empty book.
+    // The file on disk is a real, parseable book with the personal
+    // template's starter chart of accounts -- not empty: no `template` was
+    // given, so this matches the hosted web app's own default.
     const { document } = readBook(result.path);
-    expect(document.accounts().filter((a) => a.type !== "ROOT")).toHaveLength(0);
+    const expectedAccountCount = flattenTemplate(templateById("personal")).length;
+    expect(document.accounts().filter((a) => a.type !== "ROOT")).toHaveLength(
+      expectedAccountCount,
+    );
+    expect(document.accounts().some((a) => a.name === "Checking")).toBe(true);
     expect(document.transactions()).toHaveLength(0);
 
     // list_books now reports both the original fixture book and this one.
@@ -119,9 +127,56 @@ describe("create_book", () => {
     );
     expect(created).toMatchObject({
       label: "ArleyXu Financial Services LLC",
-      accounts: 0,
+      accounts: expectedAccountCount,
       transactions: 0,
     });
+  });
+
+  it("applies an explicitly chosen template's starter chart of accounts", async () => {
+    setUpTempBook();
+    const result = json(
+      await createBookTool.handler({ name: "Beach House Co", template: "airbnb-host" }),
+    );
+    expect(result.template).toBe("airbnb-host");
+    const { document } = readBook(result.path);
+    const expectedRows = flattenTemplate(templateById("airbnb-host"));
+    expect(document.accounts().filter((a) => a.type !== "ROOT")).toHaveLength(
+      expectedRows.length,
+    );
+    for (const row of expectedRows) {
+      expect(document.accounts().some((a) => a.name === row.name)).toBe(true);
+    }
+  });
+
+  it.each(TEMPLATE_IDS)(
+    "produces a valid starter book for every real template id (%s)",
+    async (templateId) => {
+      setUpTempBook();
+      const result = json(
+        await createBookTool.handler({
+          name: `Template Check ${templateId}`,
+          template: templateId,
+        }),
+      );
+      expect(result.isError).toBeUndefined();
+      expect(result.template).toBe(templateId);
+      const { document } = readBook(result.path);
+      const expectedRows = flattenTemplate(templateById(templateId));
+      expect(document.accounts().filter((a) => a.type !== "ROOT")).toHaveLength(
+        expectedRows.length,
+      );
+      expect(document.transactions()).toHaveLength(0);
+    },
+  );
+
+  it("errors clearly on an unknown template instead of silently falling back", async () => {
+    setUpTempBook();
+    const result = await createBookTool.handler({
+      name: "Bad Template Co",
+      // @ts-expect-error -- deliberately invalid to exercise the zod enum rejection
+      template: "not-a-real-template",
+    });
+    expect(result.isError).toBe(true);
   });
 
   it("defaults to USD and accepts an explicit currency", async () => {
@@ -175,7 +230,7 @@ describe("create_book", () => {
     expect(json(await listBooksTool.handler({})).books).toHaveLength(1);
   });
 
-  it("dry_run previews the id/path and writes nothing", async () => {
+  it("dry_run previews the id/path/template and writes nothing", async () => {
     const { configDir } = setUpTempBook();
     const result = json(
       await createBookTool.handler({ name: "Should Not Exist", dry_run: true }),
@@ -185,6 +240,7 @@ describe("create_book", () => {
       book_id: "should-not-exist",
       label: "Should Not Exist",
       currency: "USD",
+      template: "personal",
       path: `${configDir}/should-not-exist.gnucash`,
     });
     expect(existsSync(result.path)).toBe(false);
@@ -192,6 +248,20 @@ describe("create_book", () => {
     const books = json(await listBooksTool.handler({})).books;
     expect(books).toHaveLength(1);
     expect(books[0].book_id).toBe("test-book");
+  });
+
+  it("dry_run also previews an explicitly chosen template", async () => {
+    setUpTempBook();
+    const result = json(
+      await createBookTool.handler({
+        name: "Preview Co",
+        template: "restaurant",
+        dry_run: true,
+      }),
+    );
+    expect(result.dry_run).toBe(true);
+    expect(result.template).toBe("restaurant");
+    expect(existsSync(result.path)).toBe(false);
   });
 
   it("the new book is immediately usable by another tool via its returned book_id", async () => {

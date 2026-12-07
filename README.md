@@ -56,7 +56,7 @@ linked bank's SimpleFIN bridge and nowhere else.
 | Tool                                | Purpose                                                                 |
 | ----------------------------------- | ----------------------------------------------------------------------- |
 | `list_books`                        | List configured books and basic stats.                                  |
-| `create_book`                       | Create a new, empty book and register it (see below).                   |
+| `create_book`                       | Create a new book from a starter template and register it (see below).  |
 | `list_accounts`                     | List a book's accounts with full paths.                                 |
 | `find_account`                      | Fuzzy-find an account by name/path/code substring.                      |
 | `search_transactions`               | Search transactions by text, account or date range.                     |
@@ -192,10 +192,9 @@ messages.
 
 ## Creating a new book
 
-`create_book` creates a brand-new, empty GnuCash file (just the structural
-root account -- no chart of accounts, no transactions) and registers it in
-`books.json` so its returned `book_id` is immediately usable with every
-other tool:
+`create_book` creates a brand-new GnuCash file seeded with a starter chart
+of accounts and registers it in `books.json` so its returned `book_id` is
+immediately usable with every other tool:
 
 1. It derives a filesystem/registry-safe id from the name you give it
    (lowercased, non-alphanumeric runs collapsed to `-`), writes the new
@@ -204,8 +203,15 @@ other tool:
    A name whose id already exists errors clearly rather than silently
    overwriting that book's file.
 2. `currency` is optional and defaults to `USD`; pass any ISO 4217 code.
-3. `dry_run: true` previews the `book_id`/`path` it would create without
-   writing anything.
+3. `template` is optional and picks the starter chart of accounts, from
+   the same shared registry the hosted web app's own book-creation flow
+   offers: `personal`, `small-business`, `insurance-agency`,
+   `property-rental`, `airbnb-host`, `dropshipper`, `tax-preparer`,
+   `freelancer`, `restaurant`, `contractor`, `retail-storefront`,
+   `professional-services`. Defaults to `personal` (everyday household
+   accounts) if omitted, matching the web app's own fallback.
+4. `dry_run: true` previews the `book_id`/`path`/`template` it would
+   create without writing anything.
 
 **There is deliberately no `delete_book` tool.** Given what deleting a
 book's financial records actually costs someone if it goes wrong, book
