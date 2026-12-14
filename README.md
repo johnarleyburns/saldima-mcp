@@ -30,21 +30,28 @@ linked bank's SimpleFIN bridge and nowhere else.
    assistant to create a book (see below) -- `create_book` will set up
    this file for you.
 
-2. Point your MCP client at this server over stdio, e.g. in Claude Code's
-   `~/.claude.json` (or an equivalent opencode/Claude Desktop config):
+2. This package is not published to npm -- run it from a local checkout
+   (clone this repo, `pnpm install && pnpm build`). Point your MCP client
+   at the built server over stdio. Requires Node.js >= 22.
+
+   In Claude Code's `~/.claude.json`:
 
    ```json
    {
      "mcpServers": {
        "saldima": {
-         "command": "npx",
-         "args": ["-y", "saldima-mcp"]
+         "command": "node",
+         "args": ["/path/to/saldima-mcp/dist/server.js"]
        }
      }
    }
    ```
 
-   or, from a local checkout: `"command": "node", "args": ["/path/to/saldima-mcp/dist/server.js"]`.
+   In Claude Desktop's config (`~/Library/Application Support/Claude/claude_desktop_config.json`
+   on macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows,
+   `~/.config/Claude/claude_desktop_config.json` on Linux), or opencode's
+   config, use the same `command`/`args` shape under that tool's own
+   `mcpServers` key.
 
 3. Ask your assistant to list your books, look up accounts, or post a
    transaction. A write tool like `create_transaction` accepts `dry_run: true`
