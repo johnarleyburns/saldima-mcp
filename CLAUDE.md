@@ -107,7 +107,12 @@ push to `main`, use `gh` for every GitHub action,
 
 ## Hard limits for agents
 
-1. Never deploy, publish to npm, or touch secrets/environments/rulesets.
+1. **Deployment authority is delegated.** An agent may deploy, publish to
+   npm, and touch secrets/environments/rulesets — but only on the owner's
+   explicit, in-conversation instruction, not on its own initiative. Say
+   what you're about to touch before touching it; the normal branch+PR flow
+   still applies to everything that isn't the publish/release step itself.
+   The owner can revoke this delegation at any time.
 2. Never add a GPL/AGPL third-party dependency (the `@saldima/gnucash`
    exemption above is the one deliberate, documented exception).
 3. Never commit a real `.gnucash` file, `books.json`, or any customer/
